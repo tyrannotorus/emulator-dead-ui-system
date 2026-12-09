@@ -40,15 +40,29 @@ constexpr int CannotRun = 127;	// the exit of a child whose exec failed
 // The pages of fb0 this process draws on: the two before the module's frames. The SDK's fb0 presenter puts those in
 // the last pages fb0 holds, at most five and never NextUI's 0 and 1: the pages NextUI's mode reaches when they are
 // enough, else all of fb0's memory. So 14 and 15 on the Brick (21 pages of 1024x768), NextUI's own 0 and 1 on an H700
-// (six of 640x480).
+// (six of 640x480). Where fb0 holds fewer than five, the frames take every page from 0, and the menu borrows two of
+// them other than the one on the screen (the module is paused under it). DEADUI_FB_PAGES (tests only): fewer pages.
 constexpr u32 Pages = 2;
-u32 firstPage(const fb_var_screeninfo& var, const fb_fix_screeninfo& fix)
+void menuPages(const fb_var_screeninfo& var, const fb_fix_screeninfo& fix, u32 (&pages)[Pages])
 {
 	constexpr u32 NextUiPages = 2, MinFrames = 3, MaxFrames = 5;
 	const u32 reached = var.yres_virtual / var.yres;
-	const u32 total = reached >= NextUiPages + MinFrames ? reached : (u32)(fix.smem_len / ((size_t)fix.line_length * var.yres));
-	const u32 frames = std::max(NextUiPages, total > MaxFrames ? total - MaxFrames : 0u);
-	return frames - Pages;
+	u32 total = reached >= NextUiPages + MinFrames ? reached : (u32)(fix.smem_len / ((size_t)fix.line_length * var.yres));
+	if (const char *test = std::getenv("DEADUI_FB_PAGES"); test != nullptr && std::atoi(test) > 0)
+		total = std::min(total, (u32)std::atoi(test));
+	if (total >= NextUiPages + MinFrames)
+	{
+		const u32 frames = std::max(NextUiPages, total > MaxFrames ? total - MaxFrames : 0u);
+		pages[0] = frames - 2, pages[1] = frames - 1;
+		return;
+	}
+	const u32 shown = var.yoffset / var.yres;
+	u32 n = 0;
+	for (u32 p = 0; p < total && n < Pages; p++)
+		if (p != shown)
+			pages[n++] = p;
+	for (; n < Pages; n++)
+		pages[n] = total;	// none: past what the mode reaches, so map() refuses it
 }
 
 unsigned long long cpuMicroseconds()
@@ -73,7 +87,7 @@ public:
 
 	void show(const u32 *pixels) override
 	{
-		const u32 row = (first + page) * var.yres;
+		const u32 row = pages[page] * var.yres;
 		for (u32 y = 0; y < var.yres; y++)
 			std::memcpy(memory + (size_t)(row + y) * fix.line_length, pixels + (size_t)y * var.xres, (size_t)var.xres * 4);
 		var.yoffset = row;
@@ -137,7 +151,7 @@ private:
 			return true;
 		fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
 		if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) != 0 || ioctl(fd, FBIOGET_FSCREENINFO, &fix) != 0
-				|| var.bits_per_pixel != 32 || var.yres == 0 || (first = firstPage(var, fix)) + Pages > var.yres_virtual / var.yres)
+				|| var.bits_per_pixel != 32 || var.yres == 0 || (menuPages(var, fix, pages), std::max(pages[0], pages[1]) + 1 > var.yres_virtual / var.yres))
 		{
 			std::printf(DEADUI_APP_NAME ": host: no screen to draw the menu on: %s\n", std::strerror(errno));
 			release();
@@ -160,7 +174,7 @@ private:
 	unsigned char *memory = nullptr;
 	size_t size = 0;
 	u32 page = 0;
-	u32 first = 0;			// the first of its pages
+	u32 pages[Pages] = {};	// its pages
 	fb_var_screeninfo var {};
 	fb_fix_screeninfo fix {};
 };
