@@ -159,6 +159,7 @@ bool readManifest(const std::string& file, Module& module)
 {
 	module = Module();
 	std::vector<std::string> ownKeys;	// the keys of this handheld's own settings
+	std::vector<std::string> ownControls;	// and of its own controls
 	module.dir = file.substr(0, file.find_last_of('/'));
 	for (const auto& kv : keyValues(readText(file)))
 	{
@@ -176,11 +177,24 @@ bool readManifest(const std::string& file, Module& module)
 			module.host = std::atoi(kv.second.c_str());
 		else if (kv.first == "disc")
 			module.discs.push_back(kv.second);
-		else if (kv.first == "control")
+		else if (kv.first == "control" || kv.first == "control." + platform())
 		{
 			const std::vector<std::string> fields = split(kv.second, '|');
-			if (fields.size() == 3)
-				module.controls.push_back({ fields[0], fields[1], fields[2] });
+			if (fields.size() != 3)
+				continue;
+			// this handheld's own control takes the place of a plain one with its key, whichever comes first
+			const bool own = kv.first != "control";
+			Control control { fields[0], fields[1], fields[2] };
+			const auto same = std::find_if(module.controls.begin(), module.controls.end(), [&control](const Control& c) {
+				return c.key == control.key;
+			});
+			const bool sameIsOwn = std::find(ownControls.begin(), ownControls.end(), control.key) != ownControls.end();
+			if (own)
+				ownControls.push_back(control.key);
+			if (same != module.controls.end() && own)
+				*same = std::move(control);
+			else if (same == module.controls.end() || !sameIsOwn)
+				module.controls.push_back(std::move(control));
 		}
 		else if (kv.first == "platform")
 		{

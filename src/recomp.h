@@ -20,6 +20,7 @@
 //   setting.h700 = ...              a setting on that handheld only, in place of a plain one with its key
 //   control = a | A Button | A      each control the player may remap, on its Controls page: key | name | default,
 //                                   the pad's inputs by their labels, comma separated, or NONE
+//   control.h700 = a | A Button | B a control on that handheld only, in place of a plain one with its key
 //
 // A module has no settings of its own in the game: it declares them here, Options shows them, the
 // store below keeps them, and the host hands them to it.
