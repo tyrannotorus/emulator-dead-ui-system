@@ -23,6 +23,7 @@ struct StoreEntry
 	std::string info;			// its store.json
 	std::string needs;			// the oldest version of the emulator that can run it, if any is too old
 	std::vector<std::string> discs;
+	std::vector<std::string> platforms;	// the handhelds it plays on (none: tg5040), recomp.h
 };
 
 // What a module's page in the store says, from the store.json every module comes with. It travels in the
@@ -46,7 +47,7 @@ ModuleInfo readInfo(const std::string& json);
 
 // What the store offers: the list at DEADUI_STORE_URL (in a test, at DEADUI_TEST_CATALOG); false if it cannot be
 // fetched. As text: store = 1 first, then key = value lines, a module = line starting each entry, the other keys
-// named as above (info = its store.json on one line), disc = once a disc.
+// named as above (info = its store.json on one line), disc = once a disc, platform = as its module.cfg has it.
 // It may take a while: on a thread of its own, given up when cancel turns true.
 bool storeCatalog(std::vector<StoreEntry>& entries, const std::atomic<bool>& cancel);
 

@@ -141,9 +141,24 @@ std::string chdSha1(const std::string& path)
 	return s;
 }
 
+std::string platform()
+{
+	const char *p = std::getenv("PLATFORM");
+	return p != nullptr ? p : "";
+}
+
+bool forThisHandheld(const std::vector<std::string>& platforms)
+{
+	const std::string here = platform();
+	if (platforms.empty())
+		return here == "tg5040";
+	return std::find(platforms.begin(), platforms.end(), here) != platforms.end();
+}
+
 bool readManifest(const std::string& file, Module& module)
 {
 	module = Module();
+	std::vector<std::string> ownKeys;	// the keys of this handheld's own settings
 	module.dir = file.substr(0, file.find_last_of('/'));
 	for (const auto& kv : keyValues(readText(file)))
 	{
@@ -167,7 +182,13 @@ bool readManifest(const std::string& file, Module& module)
 			if (fields.size() == 3)
 				module.controls.push_back({ fields[0], fields[1], fields[2] });
 		}
-		else if (kv.first == "setting")
+		else if (kv.first == "platform")
+		{
+			for (const std::string& p : split(kv.second, ','))
+				if (!p.empty())
+					module.platforms.push_back(p);
+		}
+		else if (kv.first == "setting" || kv.first == "setting." + platform())
 		{
 			const std::vector<std::string> fields = split(kv.second, '|');
 			if (fields.size() != 4 && fields.size() != 5)
@@ -179,7 +200,19 @@ bool readManifest(const std::string& file, Module& module)
 				if (eq != std::string::npos)
 					setting.values.emplace_back(trim(choice.substr(0, eq)), trim(choice.substr(eq + 1)));
 			}
-			if (!setting.values.empty())
+			if (setting.values.empty())
+				continue;
+			// this handheld's own row takes the place of a plain one with its key, whichever comes first
+			const bool own = kv.first != "setting";
+			const auto same = std::find_if(module.settings.begin(), module.settings.end(), [&setting](const Setting& s) {
+				return s.key == setting.key;
+			});
+			const bool sameIsOwn = std::find(ownKeys.begin(), ownKeys.end(), setting.key) != ownKeys.end();
+			if (own)
+				ownKeys.push_back(setting.key);
+			if (same != module.settings.end() && own)
+				*same = std::move(setting);
+			else if (same == module.settings.end() || !sameIsOwn)
 				module.settings.push_back(std::move(setting));
 		}
 	}
@@ -212,7 +245,7 @@ std::vector<Module> installedFor(const std::string& discSha1)
 	if (discSha1.empty())
 		return modules;
 	for (Module& m : allInstalled())
-		if (std::find(m.discs.begin(), m.discs.end(), discSha1) != m.discs.end())
+		if (forThisHandheld(m.platforms) && std::find(m.discs.begin(), m.discs.end(), discSha1) != m.discs.end())
 			modules.push_back(std::move(m));
 	std::sort(modules.begin(), modules.end(), [](const Module& a, const Module& b) {
 		return (a.title.empty() ? a.name : a.title) < (b.title.empty() ? b.name : b.title);

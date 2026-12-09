@@ -1259,6 +1259,9 @@ std::vector<StoreModule> storeModules()
 	std::vector<StoreModule> modules;
 	for (const recomp::StoreEntry& offer : st.store)
 	{
+		// what plays on another handheld is not offered here
+		if (!recomp::forThisHandheld(offer.platforms))
+			continue;
 		StoreModule m;
 		m.title = moduleName(offer.title, offer.name);
 		m.offered = true;
@@ -1332,6 +1335,8 @@ std::vector<InfoLine> moduleInfo(const StoreModule& m)
 	};
 	if (!m.installed && !m.usable)
 		paragraph("Needs a newer " DEADUI_APP_NAME ".", White);
+	if (m.installed && !recomp::forThisHandheld(m.own.platforms))
+		paragraph("Not for this handheld.", White);
 	if (!info.description.empty())
 	{
 		heading("Description");
@@ -1803,7 +1808,7 @@ bool awaitingControl()
 void controlPressed(const std::string& input)
 {
 	static const std::vector<std::string> inputs { "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "FN1", "FN2",
-		"UP", "DOWN", "LEFT", "RIGHT" };
+		"L3", "R3", "UP", "DOWN", "LEFT", "RIGHT" };
 	if (!st.controlAnswer || std::find(inputs.begin(), inputs.end(), input) == inputs.end())
 		return;
 	const std::function<void(const std::string&)> answer = std::move(st.controlAnswer);

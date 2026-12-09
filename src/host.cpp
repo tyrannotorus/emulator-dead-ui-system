@@ -37,8 +37,19 @@ constexpr int ReleaseWaitMs = 1000;
 constexpr int HungWaitMs = 1000;
 constexpr int CannotRun = 127;	// the exit of a child whose exec failed
 
-// the pages of fb0 this process draws on: under the module's own
-constexpr u32 FirstPage = 14, Pages = 2;
+// The pages of fb0 this process draws on: the two before the module's frames. The SDK's fb0 presenter puts those in
+// the last pages fb0 holds, at most five and never NextUI's 0 and 1: the pages NextUI's mode reaches when they are
+// enough, else all of fb0's memory. So 14 and 15 on the Brick (21 pages of 1024x768), NextUI's own 0 and 1 on an H700
+// (six of 640x480).
+constexpr u32 Pages = 2;
+u32 firstPage(const fb_var_screeninfo& var, const fb_fix_screeninfo& fix)
+{
+	constexpr u32 NextUiPages = 2, MinFrames = 3, MaxFrames = 5;
+	const u32 reached = var.yres_virtual / var.yres;
+	const u32 total = reached >= NextUiPages + MinFrames ? reached : (u32)(fix.smem_len / ((size_t)fix.line_length * var.yres));
+	const u32 frames = std::max(NextUiPages, total > MaxFrames ? total - MaxFrames : 0u);
+	return frames - Pages;
+}
 
 unsigned long long cpuMicroseconds()
 {
@@ -62,7 +73,7 @@ public:
 
 	void show(const u32 *pixels) override
 	{
-		const u32 row = (FirstPage + page) * var.yres;
+		const u32 row = (first + page) * var.yres;
 		for (u32 y = 0; y < var.yres; y++)
 			std::memcpy(memory + (size_t)(row + y) * fix.line_length, pixels + (size_t)y * var.xres, (size_t)var.xres * 4);
 		var.yoffset = row;
@@ -126,7 +137,7 @@ private:
 			return true;
 		fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
 		if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) != 0 || ioctl(fd, FBIOGET_FSCREENINFO, &fix) != 0
-				|| var.bits_per_pixel != 32 || (FirstPage + Pages) * var.yres > var.yres_virtual)
+				|| var.bits_per_pixel != 32 || var.yres == 0 || (first = firstPage(var, fix)) + Pages > var.yres_virtual / var.yres)
 		{
 			std::printf(DEADUI_APP_NAME ": host: no screen to draw the menu on: %s\n", std::strerror(errno));
 			release();
@@ -149,14 +160,42 @@ private:
 	unsigned char *memory = nullptr;
 	size_t size = 0;
 	u32 page = 0;
+	u32 first = 0;			// the first of its pages
 	fb_var_screeninfo var {};
 	fb_fix_screeninfo fix {};
 };
 
 Screen screen;
 
+// A handheld's pad, buttons by their evdev codes as labelled on the device (NextUI's own CODE_*), the d-pad on the
+// hat: the TrimUI Brick's (tg5040) or an Anbernic H700 handheld's (h700), by NextUI's $PLATFORM. The recomp SDK's
+// window has the same table.
+struct Handheld
+{
+	const char *platform;
+	const char *pad;		// its input device, by name
+	int a, b, x, y, l1, r1, select, start, l3, r3, menu;
+	int l2, r2;				// L2 and R2 as keys, or -1:
+	int l2Axis, r2Axis;		// as axes, positive while pressed, or -1
+	const char *l3Label, *r3Label;
+};
+// the Brick: trimui_inputd's pad, its L3 and R3 labelled FN1 and FN2
+constexpr Handheld Brick { "tg5040", "TRIMUI Player1", BTN_EAST, BTN_SOUTH, BTN_WEST, BTN_NORTH, BTN_TL, BTN_TR,
+	BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR, BTN_MODE, -1, -1, ABS_Z, ABS_RZ, "FN1", "FN2" };
+// an H700 handheld: the gpio pad's codes are named other than its buttons (BTN_SOUTH is A, BTN_C Y, BTN_SELECT L2...)
+constexpr Handheld H700 { "h700", "ANBERNIC-keys", BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_C, BTN_WEST, BTN_Z,
+	BTN_TL, BTN_TR, BTN_TR2, BTN_MODE, BTN_TL2, BTN_SELECT, BTN_START, -1, -1, "L3", "R3" };
+const Handheld *hand;		// this one, once the pad is open
+
 int openPad()
 {
+	const std::string platform = recomp::platform();
+	hand = platform == Brick.platform ? &Brick : platform == H700.platform ? &H700 : nullptr;
+	if (hand == nullptr)
+	{
+		std::printf(DEADUI_APP_NAME ": host: no pad on PLATFORM=%s: the menu cannot be opened\n", platform.c_str());
+		return -1;
+	}
 	char path[32], name[128];
 	for (int i = 0; i < 16; i++)
 	{
@@ -164,11 +203,11 @@ int openPad()
 		const int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd < 0)
 			continue;
-		if (ioctl(fd, EVIOCGNAME(sizeof(name)), name) >= 0 && std::strcmp(name, "TRIMUI Player1") == 0)
+		if (ioctl(fd, EVIOCGNAME(sizeof(name)), name) >= 0 && std::strcmp(name, hand->pad) == 0)
 			return fd;
 		close(fd);
 	}
-	std::printf(DEADUI_APP_NAME ": host: no pad (TRIMUI Player1): the menu cannot be opened\n");
+	std::printf(DEADUI_APP_NAME ": host: no pad (%s): the menu cannot be opened\n", hand->pad);
 	return -1;
 }
 
@@ -180,8 +219,9 @@ public:
 	{
 		if (ev.type == EV_KEY && ev.value != 2)
 		{
-			const ui::Button b = ev.code == BTN_EAST ? ui::Button::A : ev.code == BTN_SOUTH ? ui::Button::B
-					: ev.code == BTN_WEST ? ui::Button::X : ev.code == BTN_MODE ? ui::Button::Menu
+			const int code = ev.code;
+			const ui::Button b = code == hand->a ? ui::Button::A : code == hand->b ? ui::Button::B
+					: code == hand->x ? ui::Button::X : code == hand->menu ? ui::Button::Menu
 					: ui::Button::None;
 			if (b != ui::Button::None)
 				ui::button(b, ev.value == 1);
@@ -207,30 +247,29 @@ private:
 // the input just pressed, by the labels on the device; none for a release, and for MENU, which is the menu's
 std::string pressedInput(const input_event& ev)
 {
+	const Handheld& h = *hand;
+	const int code = ev.code;
 	if (ev.type == EV_KEY && ev.value == 1)
-		switch (ev.code)
-		{
-		case BTN_EAST: return "A";
-		case BTN_SOUTH: return "B";
-		case BTN_WEST: return "X";
-		case BTN_NORTH: return "Y";
-		case BTN_TL: return "L1";
-		case BTN_TR: return "R1";
-		case BTN_SELECT: return "SELECT";
-		case BTN_START: return "START";
-		case BTN_THUMBL: return "FN1";
-		case BTN_THUMBR: return "FN2";
-		default: return "";
-		}
+	{
+		const std::pair<int, const char *> keys[] { { h.a, "A" }, { h.b, "B" }, { h.x, "X" }, { h.y, "Y" }, { h.l1, "L1" },
+			{ h.r1, "R1" }, { h.l2, "L2" }, { h.r2, "R2" }, { h.select, "SELECT" }, { h.start, "START" }, { h.l3, h.l3Label },
+			{ h.r3, h.r3Label } };
+		for (const auto& key : keys)
+			if (key.first == code)
+				return key.second;
+		return "";
+	}
 	if (ev.type == EV_ABS && ev.value != 0)
-		switch (ev.code)
-		{
-		case ABS_HAT0X: return ev.value < 0 ? "LEFT" : "RIGHT";
-		case ABS_HAT0Y: return ev.value < 0 ? "UP" : "DOWN";
-		case ABS_Z: return ev.value > 0 ? "L2" : "";
-		case ABS_RZ: return ev.value > 0 ? "R2" : "";
-		default: return "";
-		}
+	{
+		if (code == ABS_HAT0X)
+			return ev.value < 0 ? "LEFT" : "RIGHT";
+		if (code == ABS_HAT0Y)
+			return ev.value < 0 ? "UP" : "DOWN";
+		if (code == h.l2Axis)
+			return ev.value > 0 ? "L2" : "";
+		if (code == h.r2Axis)
+			return ev.value > 0 ? "R2" : "";
+	}
 	return "";
 }
 
@@ -619,7 +658,7 @@ Outcome play(std::string& problem)
 		bool menu = false;
 		input_event ev;
 		while (pad >= 0 && read(pad, &ev, sizeof(ev)) == (ssize_t)sizeof(ev))
-			menu = menu || (ev.type == EV_KEY && ev.code == BTN_MODE && ev.value == 1);
+			menu = menu || (ev.type == EV_KEY && ev.code == hand->menu && ev.value == 1);
 		if (!menu)
 			continue;
 		if (!ready)

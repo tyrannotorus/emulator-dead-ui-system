@@ -12,9 +12,12 @@
 //   disc = 0123abcd...              each disc it plays: by the SHA-1 its CHD's header records, or by what the emulator
 //                                   names discs by (setDiscId)
 //   title = My Game                 what the menu calls it
-//   setting = scale | Resolution | 1=640x480, panel=1024x768 | panel
+//   platform = tg5040, h700         the handhelds it plays on, by NextUI's $PLATFORM; none said: tg5040 (the
+//                                   TrimUI Brick) only, as every module before this field
+//   setting = rumble | Vibration | 0=Off, 100=On | 100
 //                                   each setting, shown in Options: key | name | value=label, ... | default
 //                                   and, if it has one, a fifth field: what its row says when selected
+//   setting.h700 = ...              a setting on that handheld only, in place of a plain one with its key
 //   control = a | A Button | A      each control the player may remap, on its Controls page: key | name | default,
 //                                   the pad's inputs by their labels, comma separated, or NONE
 //
@@ -63,8 +66,13 @@ struct Module
 	std::vector<std::string> discs;
 	std::vector<Setting> settings;
 	std::vector<Control> controls;
+	std::vector<std::string> platforms;		// as its manifest says them (none: tg5040)
 	int host = 0;
 };
+// this handheld: NextUI's $PLATFORM
+std::string platform();
+// whether a module, or what the store offers, plays on this handheld, by its platforms
+bool forThisHandheld(const std::vector<std::string>& platforms);
 // a file's text; empty if it cannot be read
 std::string readText(const std::string& file);
 // key = value lines, # comments; a key may come more than once
@@ -72,7 +80,7 @@ std::vector<std::pair<std::string, std::string>> keyValues(const std::string& te
 bool readManifest(const std::string& file, Module& module);
 // every module installed
 std::vector<Module> allInstalled();
-// every module installed that plays a disc (its CHD's SHA-1), by title: a disc may have several. Only a folder
+// every module installed for this handheld that plays a disc (its CHD's SHA-1), by title: a disc may have several. Only a folder
 // named as its manifest's id counts: never what an install or a deletion left half done (<id>.new, <id>.old)
 std::vector<Module> installedFor(const std::string& discSha1);
 // the module this process hosts, if any

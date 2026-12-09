@@ -76,6 +76,18 @@ std::vector<StoreEntry> parseCatalog(const std::string& text)
 			entry.needs = kv.second;
 		else if (kv.first == "disc")
 			entry.discs.push_back(kv.second);
+		else if (kv.first == "platform")
+		{
+			for (size_t start = 0, end; start <= kv.second.size(); start = end + 1)
+			{
+				end = std::min(kv.second.find(',', start), kv.second.size());
+				std::string p = kv.second.substr(start, end - start);
+				p.erase(0, p.find_first_not_of(' '));
+				p.erase(p.find_last_not_of(' ') + 1);
+				if (!p.empty())
+					entry.platforms.push_back(p);
+			}
+		}
 	}
 	// its ids name folders
 	const size_t all = entries.size();
