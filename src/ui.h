@@ -35,14 +35,17 @@ void setDisplay(Display *display);
 // the menu's buttons, which the host maps its own onto
 enum class Button { None, Up, Down, Left, Right, A, B, X, Menu };
 
-// The layout on the Brick: its 1x sizes, three times as large
-constexpr int Scale = 3;
-constexpr int S(int v) { return v * Scale; }
-constexpr int Padding = S(5);
-constexpr int PillSize = S(30);
-constexpr int ButtonSize = S(20);
-constexpr int ButtonMargin = S(5);
-constexpr int ButtonPadding = S(12);
+// The layout: NextUI's 1x sizes, scaled to the screen. Three times on the Brick's 1024 x 768 (NextUI's own scale
+// there), and on any other screen by as much as lets the Brick's page fit it (1.875 on 640 x 480), so that every page
+// looks as it does on the Brick. Set from the screen's size as the pictures begin; a taller screen shows more rows.
+float scale();
+// a 1x size, in pixels at that scale
+int S(float v);
+int padding();			// from the screen's edges
+int pillSize();			// a pill's height: the title's, a row's, the buttons'
+int buttonSize();		// a button's circle, in the buttons' pill
+int buttonMargin();		// around it
+int buttonPadding();	// from a pill's end to its text
 constexpr u32 White = 0xffffff;
 constexpr u32 Gray = 0x999999;
 constexpr u32 LightGray = 0x7f7f7f;

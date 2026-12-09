@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <thread>
 
 #include <fcntl.h>
@@ -64,13 +65,58 @@ namespace
 
 using u64 = std::uint64_t;
 
-constexpr int MaxRows = 6;			// a page's rows shown at once (arrows: there are more)
-constexpr int RowPitch = S(28);		// from one row to the next (its pill, PillSize, a little taller)
-constexpr int RowOverhang = (PillSize - RowPitch) / 2;
-constexpr int InfoLeading = S(12);	// a module's page: from one line of its text to the next
-constexpr int InfoIndent = S(8);	// a list's lines, past the dot
-constexpr int InfoHeadingGap = S(4);	// and under a section's name
-constexpr int InfoHeight = MaxRows * RowPitch + 2 * RowOverhang;	// the room for its text, that of the rows
+// the layout's sizes in pixels, for a screen's size (scale())
+struct Layout
+{
+	float scale = 0;
+	int padding = 0;
+	int pill = 0;
+	int button = 0;
+	int buttonMargin = 0;
+	int buttonPadding = 0;
+	int rowPitch = 0;		// from one row to the next (28 at 1x: its pill a little taller)
+	int rowOverhang = 0;	// the pill beyond that, above and below
+	int maxRows = 0;		// a page's rows shown at once (arrows: there are more)
+	int infoLeading = 0;	// a module's page: from one line of its text to the next
+	int infoIndent = 0;		// a list's lines, past the dot
+	int infoHeadingGap = 0;	// and under a section's name
+	int infoHeight = 0;		// the room for its text, that of the rows
+};
+
+Layout layoutOf(int width, int height)
+{
+	Layout l;
+	l.scale = 3.f * std::min((float)width / 1024.f, (float)height / 768.f);
+	const auto s = [&l](float v) { return (int)std::lround(v * l.scale); };
+	l.padding = s(5);
+	l.pill = s(30);
+	// the button (20 at 1x) and the rows' pitch from the pill, so that each is centred in it to the pixel
+	l.buttonMargin = s(5);
+	l.button = l.pill - 2 * l.buttonMargin;
+	l.buttonPadding = s(12);
+	l.rowOverhang = s(1);
+	l.rowPitch = l.pill - 2 * l.rowOverhang;
+	// as many rows as fit between the title and the buttons with the Brick's room for the arrows (8 at 1x) above and
+	// below them: 6 on the Brick, more on a taller screen
+	const int room = height - 2 * (l.padding + l.pill) - 2 * l.rowOverhang - 2 * s(8);
+	l.maxRows = std::max(1, room / l.rowPitch);
+	l.infoLeading = s(12);
+	l.infoIndent = s(8);
+	l.infoHeadingGap = s(4);
+	l.infoHeight = l.maxRows * l.rowPitch + 2 * l.rowOverhang;
+	return l;
+}
+
+Layout lay = layoutOf(1024, 768);
+
+// shapes worked out for the layout's sizes, again when they change
+struct Shapes
+{
+	std::optional<Sprite> up, down;		// the arrows
+	std::optional<Sprite> download;		// the download icon
+};
+Shapes shapes;
+
 constexpr int StoreLoadingMs = 400;	// "Loading Store..." up at least this long: never a flash
 constexpr int SlideMs = 150;		// a page's rows sliding in, the ones before them out
 constexpr float BackdropBrightness = 0.4f;	// the paused game behind the menu (white: 40% grey)
@@ -131,28 +177,46 @@ void perfNote(double drawStart, double showStart, double showEnd)
 
 struct LoadedFonts : Fonts
 {
-	FT_Library library = nullptr;
+	float scale = 0;	// the layout's they are sized for
 };
+FT_Library fontLibrary;
 LoadedFonts *loaded;
 
+// the fonts at the layout's sizes (again when they change)
 bool loadFonts()
 {
-	if (loaded != nullptr)
+	if (loaded != nullptr && loaded->scale == lay.scale)
 		return true;
+	if (fontLibrary == nullptr && FT_Init_FreeType(&fontLibrary) != 0)
+	{
+		fontLibrary = nullptr;
+		return false;
+	}
 	auto f = std::make_unique<LoadedFonts>();
+	f->scale = lay.scale;
 	const u8 *data = deadui_font;
 	const size_t size = (size_t)(deadui_font_end - deadui_font);
-	if (FT_Init_FreeType(&f->library) != 0)
-		return false;
-	if (!f->large.init(f->library, data, size, S(16)) || !f->medium.init(f->library, data, size, S(14))
-			|| !f->small.init(f->library, data, size, S(12)) || !f->tiny.init(f->library, data, size, S(10))
-			|| !f->page.init(f->library, data, size, 44) || !f->pageText.init(f->library, data, size, 28))
+	// the start page's (page, pageText): the Brick's 44 and 28 pixels
+	if (!f->large.init(fontLibrary, data, size, S(16)) || !f->medium.init(fontLibrary, data, size, S(14))
+			|| !f->small.init(fontLibrary, data, size, S(12)) || !f->tiny.init(fontLibrary, data, size, S(10))
+			|| !f->page.init(fontLibrary, data, size, S(44 / 3.f)) || !f->pageText.init(fontLibrary, data, size, S(28 / 3.f)))
 	{
 		std::fprintf(stderr, DEADUI_APP_NAME " menu: the font cannot be read\n");
 		return false;
 	}
+	delete loaded;
 	loaded = f.release();
 	return true;
+}
+
+// the layout for a screen of that size, and the fonts at its sizes
+bool fit(int width, int height)
+{
+	const Layout l = layoutOf(width, height);
+	if (l.scale != lay.scale)
+		shapes = {};
+	lay = l;
+	return loadFonts();
 }
 
 // a line of a module's page; heading: a section's name, drawn as the store's are; marked: a dot before it, a
@@ -396,8 +460,8 @@ int baseline(Font& font, int top, int height)
 
 int buttonWidth(const char *button, const char *hint)
 {
-	const int w = std::strlen(button) == 1 ? ButtonSize : ButtonSize / 2 + loaded->tiny.measure(button);
-	return w + ButtonMargin + loaded->small.measure(hint);
+	const int w = std::strlen(button) == 1 ? lay.button : lay.button / 2 + loaded->tiny.measure(button);
+	return w + lay.buttonMargin + loaded->small.measure(hint);
 }
 
 void drawButton(const char *button, const char *hint, int x, int y)
@@ -406,21 +470,21 @@ void drawButton(const char *button, const char *hint, int x, int y)
 	int ox;
 	if (std::strlen(button) == 1)
 	{
-		c.circle(x + ButtonSize / 2, y + ButtonSize / 2, ButtonSize / 2, ColorMain);
+		c.circle(x + lay.button / 2, y + lay.button / 2, lay.button / 2, ColorMain);
 		Font& medium = loaded->medium;
-		c.text(medium, button, x + (ButtonSize - medium.measure(button)) / 2, baseline(medium, y, ButtonSize), ColorAccent2);
-		ox = ButtonSize;
+		c.text(medium, button, x + (lay.button - medium.measure(button)) / 2, baseline(medium, y, lay.button), ColorAccent2);
+		ox = lay.button;
 	}
 	else
 	{
 		Font& tiny = loaded->tiny;
 		const int w = tiny.measure(button);
-		c.pill(x, y, ButtonSize / 2 + w, ButtonSize, ColorMain);
-		c.text(tiny, button, x + ButtonSize / 4, baseline(tiny, y, ButtonSize), ColorAccent2);
-		ox = ButtonSize / 2 + w;
+		c.pill(x, y, lay.button / 2 + w, lay.button, ColorMain);
+		c.text(tiny, button, x + lay.button / 4, baseline(tiny, y, lay.button), ColorAccent2);
+		ox = lay.button / 2 + w;
 	}
-	ox += ButtonMargin;
-	c.text(loaded->small, hint, x + ox, baseline(loaded->small, y, ButtonSize), ColorHint);
+	ox += lay.buttonMargin;
+	c.text(loaded->small, hint, x + ox, baseline(loaded->small, y, lay.button), ColorHint);
 }
 
 // button and hint pairs in a pill at the bottom right of a page drawn at ox; the pill's width
@@ -429,18 +493,18 @@ int drawButtons(const Buttons& pairs, int ox)
 	if (pairs.empty())
 		return 0;
 	Canvas& c = st.canvas;
-	int ow = ButtonMargin;
+	int ow = lay.buttonMargin;
 	for (const auto& pair : pairs)
-		ow += buttonWidth(pair.first, pair.second) + ButtonMargin;
-	int x = ox + c.width() - Padding - ow;
-	int y = c.height() - Padding - PillSize;
-	c.pill(x, y, ow, PillSize, ColorAccent);
-	x += ButtonMargin;
-	y += ButtonMargin;
+		ow += buttonWidth(pair.first, pair.second) + lay.buttonMargin;
+	int x = ox + c.width() - lay.padding - ow;
+	int y = c.height() - lay.padding - lay.pill;
+	c.pill(x, y, ow, lay.pill, ColorAccent);
+	x += lay.buttonMargin;
+	y += lay.buttonMargin;
 	for (const auto& pair : pairs)
 	{
 		drawButton(pair.first, pair.second, x, y);
-		x += buttonWidth(pair.first, pair.second) + ButtonMargin;
+		x += buttonWidth(pair.first, pair.second) + lay.buttonMargin;
 	}
 	return ow;
 }
@@ -454,50 +518,50 @@ void drawDescription(const std::string& desc, int width)
 	Font& tiny = loaded->tiny;
 	const std::vector<std::string> lines = wrap(tiny, desc, width);
 	const int leading = S(12);
-	int y = c.height() - Padding - (PillSize + leading * (int)lines.size()) / 2;
+	int y = c.height() - lay.padding - (lay.pill + leading * (int)lines.size()) / 2;
 	for (const std::string& line : lines)
 	{
-		c.text(tiny, line, Padding, baseline(tiny, y, leading), White);
+		c.text(tiny, line, lay.padding, baseline(tiny, y, leading), White);
 		y += leading;
 	}
 }
 
-// where a page's rows start, the same on every page (pages sliding by line up): MaxRows of them in the middle
+// where a page's rows start, the same on every page (pages sliding by line up): the most shown, in the middle
 // of the room between the title and the buttons
 int rowsTop()
 {
-	return Padding + PillSize + (st.canvas.height() - 2 * (Padding + PillSize) - MaxRows * RowPitch) / 2;
+	return lay.padding + lay.pill + (st.canvas.height() - 2 * (lay.padding + lay.pill) - lay.maxRows * lay.rowPitch) / 2;
 }
 
 // gray arrows, 24 x 4 (1x), in the gaps above and below the rows: there is more that way
 void drawArrows(int left, bool above, bool below)
 {
-	static const Sprite up = [] {
-		Sprite shape(S(24), S(4));
-		const float points[] { 0, (float)S(4), (float)S(12), 0, (float)S(24), (float)S(4) };
-		shape.polygon(points, 3);
-		return shape;
-	}();
-	static const Sprite down = [] {
-		Sprite shape(S(24), S(4));
-		const float points[] { 0, 0, (float)S(24), 0, (float)S(12), (float)S(4) };
-		shape.polygon(points, 3);
-		return shape;
-	}();
+	const int w = S(24), h = S(4);
+	if (!shapes.up)
+	{
+		const float up[] { 0, (float)h, w / 2.f, 0, (float)w, (float)h };
+		const float down[] { 0, 0, (float)w, 0, w / 2.f, (float)h };
+		shapes.up.emplace(w, h);
+		shapes.up->polygon(up, 3);
+		shapes.down.emplace(w, h);
+		shapes.down->polygon(down, 3);
+	}
 	Canvas& c = st.canvas;
 	const int top = rowsTop();
-	const int x = left + ButtonPadding;
+	const int x = left + lay.buttonPadding;
 	if (above)
-		c.sprite(up, x, (Padding + PillSize + top - RowOverhang) / 2 - S(2), Gray);
+		c.sprite(*shapes.up, x, (lay.padding + lay.pill + top - lay.rowOverhang) / 2 - h / 2, Gray);
 	if (below)
-		c.sprite(down, x, (top + MaxRows * RowPitch + RowOverhang + c.height() - Padding - PillSize) / 2 - S(2), Gray);
+		c.sprite(*shapes.down, x, (top + lay.maxRows * lay.rowPitch + lay.rowOverhang + c.height() - lay.padding - lay.pill) / 2 - h / 2,
+				Gray);
 }
 
 // A download icon: an arrow down onto a bar, as high as the font's capitals and about as heavy. Drawn, as Noto
 // Sans has no such glyph; x is its left, y the text's baseline.
 void drawDownloadIcon(Font& font, int x, int y, u32 color)
 {
-	static const Sprite icon = [&font] {
+	if (!shapes.download)
+	{
 		const float h = (float)font.capHeight();
 		const float stem = h * 0.22f, bar = h * 0.18f, gap = h * 0.1f;
 		const float tip = h - bar - gap;
@@ -508,12 +572,11 @@ void drawDownloadIcon(Font& font, int x, int y, u32 color)
 			h * 0.92f, shoulder, middle, tip, h * 0.08f, shoulder, middle - stem / 2, shoulder
 		};
 		const float tray[] { 0, h - bar, h, h - bar, h, h, 0, h };
-		Sprite shape(font.capHeight(), font.capHeight());
-		shape.polygon(arrow, 7);
-		shape.polygon(tray, 4);
-		return shape;
-	}();
-	st.canvas.sprite(icon, x, y - font.capHeight(), color);
+		shapes.download.emplace(font.capHeight(), font.capHeight());
+		shapes.download->polygon(arrow, 7);
+		shapes.download->polygon(tray, 4);
+	}
+	st.canvas.sprite(*shapes.download, x, y - font.capHeight(), color);
 }
 
 // a page's rows, from the same top on every page (pages sliding by line up), the selected one in a pill, a
@@ -523,20 +586,20 @@ void drawList(const Screen& screen, int ox)
 	Canvas& c = st.canvas;
 	Font& large = loaded->large;
 	const int count = (int)screen.items.size();
-	const int shown = std::min(count, MaxRows);
+	const int shown = std::min(count, lay.maxRows);
 	const int top = rowsTop();
-	const int overhang = RowOverhang;
-	const int left = ox + Padding;
-	const int right = ox + c.width() - Padding;
+	const int overhang = lay.rowOverhang;
+	const int left = ox + lay.padding;
+	const int right = ox + c.width() - lay.padding;
 	for (int i = 0; i < shown; i++)
 	{
 		const int index = screen.start + i;
 		const Item& item = screen.items[index];
 		const bool selected = index == screen.selected;
-		const int rowTop = top + i * RowPitch;
+		const int rowTop = top + i * lay.rowPitch;
 		if (item.row == Row::Header)
 		{
-			c.text(loaded->small, item.name, left + ButtonPadding, baseline(loaded->small, rowTop, RowPitch), Gray);
+			c.text(loaded->small, item.name, left + lay.buttonPadding, baseline(loaded->small, rowTop, lay.rowPitch), Gray);
 			continue;
 		}
 		std::string value;
@@ -544,26 +607,26 @@ void drawList(const Screen& screen, int ox)
 			value = item.values[item.value];
 		// a long value (Core's: a module's title) cut to leave room for the row's name and the arrows
 		if (item.row == Row::Choice && !value.empty())
-			value = Canvas::fit(large, value, right - left - large.measure(item.name) - large.measure("<    >") - ButtonPadding * 4);
+			value = Canvas::fit(large, value, right - left - large.measure(item.name) - large.measure("<    >") - lay.buttonPadding * 4);
 		// Left and Right change the selected Choice
 		if (selected && item.row == Row::Choice)
 			value = "<  " + value + "  >";
-		const int valueWidth = value.empty() ? 0 : large.measure(value) + ButtonPadding * 2;
+		const int valueWidth = value.empty() ? 0 : large.measure(value) + lay.buttonPadding * 2;
 		const int iconWidth = item.downloadIcon ? S(5) + large.capHeight() : 0;
-		const std::string name = Canvas::fit(large, item.name, right - left - valueWidth - iconWidth - ButtonPadding * 2);
+		const std::string name = Canvas::fit(large, item.name, right - left - valueWidth - iconWidth - lay.buttonPadding * 2);
 		u32 color = enabled(item) ? White : LightGray;
 		if (selected)
 		{
 			if (item.row != Row::Action)
-				c.pill(left, rowTop - overhang, right - left, PillSize, ColorAccent);
-			c.pill(left, rowTop - overhang, large.measure(name) + iconWidth + ButtonPadding * 2, PillSize, ColorMain);
+				c.pill(left, rowTop - overhang, right - left, lay.pill, ColorAccent);
+			c.pill(left, rowTop - overhang, large.measure(name) + iconWidth + lay.buttonPadding * 2, lay.pill, ColorMain);
 			color = ColorSelectedText;
 		}
 		if (item.downloadIcon)
-			drawDownloadIcon(large, left + ButtonPadding, baseline(large, rowTop, RowPitch), color);
-		c.text(large, name, left + ButtonPadding + iconWidth, baseline(large, rowTop, RowPitch), color);
+			drawDownloadIcon(large, left + lay.buttonPadding, baseline(large, rowTop, lay.rowPitch), color);
+		c.text(large, name, left + lay.buttonPadding + iconWidth, baseline(large, rowTop, lay.rowPitch), color);
 		if (!value.empty())
-			c.text(large, value, right - valueWidth + ButtonPadding, baseline(large, rowTop, RowPitch),
+			c.text(large, value, right - valueWidth + lay.buttonPadding, baseline(large, rowTop, lay.rowPitch),
 					enabled(item) ? White : LightGray);
 	}
 	drawArrows(left, screen.start > 0, screen.start + shown < count);
@@ -573,7 +636,7 @@ void drawList(const Screen& screen, int ox)
 
 int infoLineHeight(const InfoLine& line)
 {
-	return InfoLeading + (line.heading ? InfoHeadingGap : 0);
+	return lay.infoLeading + (line.heading ? lay.infoHeadingGap : 0);
 }
 
 // the top line that leaves the last line of a module's page at the bottom of its room
@@ -583,7 +646,7 @@ int infoLastTop()
 	for (int i = (int)st.info.size() - 1; i >= 0; i--)
 	{
 		height += infoLineHeight(st.info[i]);
-		if (height > InfoHeight)
+		if (height > lay.infoHeight)
 			return i + 1;
 	}
 	return 0;
@@ -593,19 +656,19 @@ int infoLastTop()
 void drawInfo(int ox)
 {
 	Font& tiny = loaded->tiny;
-	const int left = ox + Padding;
-	const int x = left + ButtonPadding;
-	const int bottom = rowsTop() + InfoHeight;
+	const int left = ox + lay.padding;
+	const int x = left + lay.buttonPadding;
+	const int bottom = rowsTop() + lay.infoHeight;
 	int top = rowsTop();
 	int index = st.infoTop;
-	for (; index < (int)st.info.size() && top + InfoLeading <= bottom; index++)
+	for (; index < (int)st.info.size() && top + lay.infoLeading <= bottom; index++)
 	{
 		const InfoLine& line = st.info[index];
 		Font& font = line.heading ? loaded->small : tiny;
-		const int y = baseline(font, top, InfoLeading);
+		const int y = baseline(font, top, lay.infoLeading);
 		if (line.marked)
 			st.canvas.text(font, "\xe2\x80\xa2", x, y, line.color);	// a dot
-		st.canvas.text(font, line.text, line.indented ? x + InfoIndent : x, y, line.color);
+		st.canvas.text(font, line.text, line.indented ? x + lay.infoIndent : x, y, line.color);
 		top += infoLineHeight(line);
 	}
 	drawArrows(left, st.infoTop > 0, index < (int)st.info.size());
@@ -643,17 +706,17 @@ void drawPills(const Screen& screen)
 {
 	Canvas& c = st.canvas;
 	Font& large = loaded->large;
-	const int maxWidth = c.width() - Padding * 2;
-	const std::string title = Canvas::fit(large, screen.title, maxWidth - ButtonPadding * 2);
-	c.pill(Padding, Padding, std::min(maxWidth, large.measure(title) + ButtonPadding * 2), PillSize, ColorAccent);
-	c.text(large, title, Padding + ButtonPadding, baseline(large, Padding, PillSize), ColorHint);
+	const int maxWidth = c.width() - lay.padding * 2;
+	const std::string title = Canvas::fit(large, screen.title, maxWidth - lay.buttonPadding * 2);
+	c.pill(lay.padding, lay.padding, std::min(maxWidth, large.measure(title) + lay.buttonPadding * 2), lay.pill, ColorAccent);
+	c.text(large, title, lay.padding + lay.buttonPadding, baseline(large, lay.padding, lay.pill), ColorHint);
 	const int buttonsWidth = drawButtons(pageButtons(screen), 0);
 	if (!screen.body || screen.status)
 	{
 		const std::string desc = screen.status ? screen.status()
 				: !screen.items.empty() && !screen.items[screen.selected].desc.empty() ? screen.items[screen.selected].desc
 				: screen.desc;
-		drawDescription(desc, c.width() - Padding * 3 - buttonsWidth);
+		drawDescription(desc, c.width() - lay.padding * 3 - buttonsWidth);
 	}
 }
 
@@ -722,12 +785,17 @@ void close(bool resume)
 	clearMessage();
 }
 
-// the screen taken for pictures, the canvas its size
+// the screen taken for pictures, the canvas and the layout its size
 bool begin()
 {
 	int width, height;
-	if (st.display == nullptr || !loadFonts() || !st.display->begin(width, height))
+	if (st.display == nullptr || !st.display->begin(width, height))
 		return false;
+	if (!fit(width, height))
+	{
+		st.display->end(Display::After::LastFrame);
+		return false;
+	}
 	st.canvas.resize(width, height);
 	return true;
 }
@@ -773,8 +841,8 @@ void reveal(Screen& screen)
 		top--;
 	if (top < screen.start)
 		screen.start = top;
-	if (screen.selected >= screen.start + MaxRows)
-		screen.start = screen.selected - MaxRows + 1;
+	if (screen.selected >= screen.start + lay.maxRows)
+		screen.start = screen.selected - lay.maxRows + 1;
 }
 
 // the core picked in Options stored as the game's: the module picked, and not the disc's
@@ -1239,7 +1307,7 @@ std::vector<InfoLine> moduleInfo(const StoreModule& m)
 		json = m.entry.info;
 	const recomp::ModuleInfo info = recomp::readInfo(json);
 	Font& tiny = loaded->tiny;
-	const int width = st.canvas.width() - 2 * (Padding + ButtonPadding);
+	const int width = st.canvas.width() - 2 * (lay.padding + lay.buttonPadding);
 	std::vector<InfoLine> lines;
 	// a section's name, after a gap
 	const auto heading = [&lines](const char *name) {
@@ -1255,7 +1323,7 @@ std::vector<InfoLine> moduleInfo(const StoreModule& m)
 		for (const std::string& entry : entries)
 		{
 			bool first = true;
-			for (const std::string& line : wrap(tiny, entry, width - InfoIndent))
+			for (const std::string& line : wrap(tiny, entry, width - lay.infoIndent))
 			{
 				lines.push_back({ line, White, false, true, first });
 				first = false;
@@ -1424,7 +1492,7 @@ void refreshStore(const std::string& name)
 	for (int i = 0; i < count; i++)
 		if (fresh.items[i].row != Row::Header && fresh.items[i].name == name)
 			fresh.selected = i;
-	fresh.start = std::min(shown.start, std::max(count - MaxRows, 0));
+	fresh.start = std::min(shown.start, std::max(count - lay.maxRows, 0));
 	if (count > 0)
 		reveal(fresh);
 	shown = std::move(fresh);
@@ -1538,6 +1606,41 @@ Fonts& fonts()
 Canvas& canvas()
 {
 	return st.canvas;
+}
+
+float scale()
+{
+	return lay.scale;
+}
+
+int S(float v)
+{
+	return (int)std::lround(v * lay.scale);
+}
+
+int padding()
+{
+	return lay.padding;
+}
+
+int pillSize()
+{
+	return lay.pill;
+}
+
+int buttonSize()
+{
+	return lay.button;
+}
+
+int buttonMargin()
+{
+	return lay.buttonMargin;
+}
+
+int buttonPadding()
+{
+	return lay.buttonPadding;
 }
 
 Item entry(const std::string& name, const std::string& desc, std::function<void()> confirm)
@@ -1907,7 +2010,7 @@ void putPage(const std::string& line, const std::string& under)
 	fb_var_screeninfo var {};
 	fb_fix_screeninfo fix {};
 	if (ioctl(fd, FBIOGET_VSCREENINFO, &var) == 0 && ioctl(fd, FBIOGET_FSCREENINFO, &fix) == 0
-			&& var.bits_per_pixel == 32 && loadFonts())
+			&& var.bits_per_pixel == 32 && fit((int)var.xres, (int)var.yres))
 	{
 		st.canvas.resize((int)var.xres, (int)var.yres);
 		drawPage(line, under);
@@ -1925,7 +2028,8 @@ void drawPage(const std::string& line, const std::string& under, const std::stri
 	Canvas& c = st.canvas;
 	Font& big = loaded->page;
 	Font& text = loaded->pageText;
-	const int width = std::min(c.width() - 120, 904);
+	// the Brick's 904 pixels at most, 60 from its sides
+	const int width = std::min(c.width() - S(40), S(904 / 3.f));
 	const std::vector<std::string> lines = wrap(big, line, width);
 	const std::vector<std::string> unders = under.empty() ? std::vector<std::string>() : wrap(text, under, width);
 	// the note: broken at '\n', and at spaces where wider than the page
@@ -1937,7 +2041,7 @@ void drawPage(const std::string& line, const std::string& under, const std::stri
 			notes.push_back(l);
 		from = at + 1;
 	}
-	const int gap = unders.empty() ? 0 : 16;
+	const int gap = unders.empty() ? 0 : S(16 / 3.f);
 	const int noteGap = notes.empty() ? 0 : big.lineHeight();
 	// all of it centered together
 	int y = (c.height() - (int)lines.size() * big.lineHeight() - gap - (int)unders.size() * text.lineHeight() - noteGap
@@ -2096,7 +2200,7 @@ void drawMessage(Font& font, const std::string& message, int x, int y, int w, in
 		end = message.find('\n', start);
 		if (end == std::string::npos)
 			end = message.size();
-		for (const std::string& line : wrap(font, message.substr(start, end - start), w - (Padding + ButtonPadding) * 2))
+		for (const std::string& line : wrap(font, message.substr(start, end - start), w - (lay.padding + lay.buttonPadding) * 2))
 			lines.push_back(line);
 	}
 	int top = y + (h - font.lineHeight() * (int)lines.size()) / 2;
