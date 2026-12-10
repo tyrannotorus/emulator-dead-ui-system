@@ -11,15 +11,17 @@
 // this process's own menu, from which Core and the store can still be reached.
 #pragma once
 #include "recomp.h"
+#include "ui.h"
 
-#include <functional>
 #include <string>
+#include <vector>
 
 namespace deadui::host
 {
 
-// the module played until the player leaves it: what this process is to exit with. controls: pushes the program's
-// Controls page, which reads the pad itself while it is shown (ui::Screen::readsPad)
-int run(recomp::Module module, const std::string& disc, std::function<void()> controls = {});
+// the module played until the player leaves it: what this process is to exit with. pages: the app's own rows in
+// Options with the emulator picked (ui::Host::pages; a Controls page reads the pad itself while it is shown,
+// ui::Screen::readsPad)
+int run(recomp::Module module, const std::string& disc, std::vector<ui::Item> pages = {});
 
 }

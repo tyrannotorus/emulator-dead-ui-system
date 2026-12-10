@@ -279,7 +279,7 @@ std::string runningModule()
 	return running;
 }
 
-void runChosen(const std::string& disc, std::function<void()> controls)
+void runChosen(const std::string& disc, std::vector<ui::Item> pages)
 {
 	const std::vector<Module> modules = installedFor(discId(disc));
 	const auto chosen = std::find_if(modules.begin(), modules.end(), [](const Module& m) {
@@ -287,7 +287,7 @@ void runChosen(const std::string& disc, std::function<void()> controls)
 	});
 	if (chosen == modules.end())
 		return;
-	const int code = host::run(*chosen, disc, std::move(controls));
+	const int code = host::run(*chosen, disc, std::move(pages));
 	std::fflush(stdout);
 	std::exit(code);
 }

@@ -119,9 +119,9 @@ struct Host
 	std::string version;						// under Options' rows with the emulator picked: the emulator's
 	// the emulator's settings (options.h): the emulator's own; a module's, emu.cfg
 	options::Store emulatorSettings;
-	// the emulator's own pages in Options (a module's host: Controls if the program brings it; Local Multiplayer, none)
-	std::function<void()> controls;
-	std::function<void()> localMultiplayer;
+	// the app's own rows in Options, under its settings pages, as the app builds them (Deadcast: Controls, Local
+	// Multiplayer); a module's host: as the app gives them to recomp::runChosen
+	std::vector<Item> pages;
 	// the main page's Recomp Store, instead of the store (an emulator without recomp modules yet: its own message)
 	std::function<void()> store;
 	// a recomp setting changed (key, value): a module applies it, if it can while playing
@@ -148,6 +148,9 @@ void redraw();
 void message(const std::string& text);
 // the same, only A leaving it, under the hint given: the game then starts again, in the core now chosen
 void messageThenRestart(const std::string& text, const char *hint = "OKAY");
+// the core picked in Options (or the emulator, from a module's host): the game starts again in it if the player
+// says so, else the core goes back to the one playing. An app's row that needs the emulator, in a module's host
+void askCoreRestart();
 // A does yes (its button saying yesHint), B no
 void ask(const std::string& text, const char *yesHint, std::function<void()> yes, std::function<void()> no = {});
 // a page saying what is being done (the line, the text under it) while work runs: it may take seconds

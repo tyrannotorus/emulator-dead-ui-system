@@ -25,6 +25,8 @@
 // A module has no settings of its own in the game: it declares them here, Options shows them, the
 // store below keeps them, and the host hands them to it.
 #pragma once
+#include "ui.h"
+
 #include <functional>
 #include <string>
 #include <utility>
@@ -102,8 +104,8 @@ bool deleteModule(const std::string& id);	// true if all of it is gone
 void tidy();
 
 // The core chosen for a disc in Options: one of its modules is hosted until the player leaves it, and this
-// process then exits. Returns only if the emulator is the core.
-void runChosen(const std::string& disc, std::function<void()> controls = {});
+// process then exits. Returns only if the emulator is the core. pages: the app's own rows in Options (host.h)
+void runChosen(const std::string& disc, std::vector<ui::Item> pages = {});
 // The format of a module's hosting this emulator speaks (module.cfg's host, host.h)
 constexpr int HostFormat = 1;
 // The exit code that asks the launcher to start the game again, in the core now chosen

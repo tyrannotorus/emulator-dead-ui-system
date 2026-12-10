@@ -1020,34 +1020,14 @@ Screen settingsScreen(const options::Page& list)
 
 Screen optionsScreen();
 
-// another core picked, on leaving Options: the game starts again in it, or the core goes back to the one playing
-void askCoreRestart()
-{
-	ask("Switching cores requires a restart", "OKAY", [] {
-		keepChosen();
-		finish(Result::Switch);
-	}, [] {
-		st.chosen = st.running;
-		page() = optionsScreen();
-	});
-}
-
 // Options' rows for the emulator: its settings, from either core (a module's host keeps them for the emulator's next
-// start). Local Multiplayer plays in the emulator: from a module's host, the game restarts in it first.
+// start), then the app's own pages as it gives them
 void addEmulatorOptions(Screen& screen)
 {
 	screen.desc = st.host.version;
 	for (const options::Page& list : options::gamePages())
 		screen.items.push_back(entry(list.name, list.desc, [&list] { push(settingsScreen(list)); }));
-	Item controls = entry("Controls", "", [] { st.host.controls(); });
-	controls.available = [] { return st.host.controls != nullptr; };
-	screen.items.push_back(std::move(controls));
-	screen.items.push_back(entry("Local Multiplayer", "Two players on two Bricks.", [] {
-		if (st.host.localMultiplayer)
-			st.host.localMultiplayer();
-		else
-			askCoreRestart();
-	}));
+	screen.items.insert(screen.items.end(), st.host.pages.begin(), st.host.pages.end());
 }
 
 // what Options shows under Core: the options of the core it is on
@@ -1567,6 +1547,17 @@ void openStore()
 }
 
 }	// namespace
+
+void askCoreRestart()
+{
+	ask("Switching cores requires a restart", "OKAY", [] {
+		keepChosen();
+		finish(Result::Switch);
+	}, [] {
+		st.chosen = st.running;
+		page() = optionsScreen();
+	});
+}
 
 Screen mainScreen(const std::string& title, Host host)
 {

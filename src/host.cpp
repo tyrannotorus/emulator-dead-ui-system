@@ -524,7 +524,7 @@ void sendCounter(bool on)
 	child.send(std::string("set fps ") + (on ? "on" : "off"));
 }
 
-std::function<void()> controlsPage;
+std::vector<ui::Item> appPages;
 
 ui::Host hostPage()
 {
@@ -532,7 +532,7 @@ ui::Host hostPage()
 	h.core = ui::Core::Recomp;
 	h.disc = discPath;
 	h.emulatorSettings = options::file();
-	h.controls = controlsPage;
+	h.pages = appPages;
 	h.recompSetting = [](const std::string& key, const std::string& value) {
 		if (key == "fps")
 			sendCounter(value == "on");
@@ -736,9 +736,9 @@ void stopHandler(int)
 
 }	// namespace
 
-int run(recomp::Module module, const std::string& disc, std::function<void()> controls)
+int run(recomp::Module module, const std::string& disc, std::vector<ui::Item> pages)
 {
-	controlsPage = std::move(controls);
+	appPages = std::move(pages);
 	signal(SIGPIPE, SIG_IGN);
 	struct sigaction stop {};
 	stop.sa_handler = stopHandler;
