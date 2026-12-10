@@ -1042,15 +1042,12 @@ void addEmulatorOptions(Screen& screen)
 	Item controls = entry("Controls", "", [] { st.host.controls(); });
 	controls.available = [] { return st.host.controls != nullptr; };
 	screen.items.push_back(std::move(controls));
-	Item multiplayer = entry("Local Multiplayer", "Two players on two Bricks.", [] {
+	screen.items.push_back(entry("Local Multiplayer", "Two players on two Bricks.", [] {
 		if (st.host.localMultiplayer)
 			st.host.localMultiplayer();
 		else
 			askCoreRestart();
-	});
-	// greyed on an H700 handheld for now: the link is the Brick's
-	multiplayer.available = [] { return recomp::platform() != "h700"; };
-	screen.items.push_back(std::move(multiplayer));
+	}));
 }
 
 // what Options shows under Core: the options of the core it is on
