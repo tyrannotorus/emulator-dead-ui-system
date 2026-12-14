@@ -1013,6 +1013,12 @@ Screen settingsScreen(const options::Page& list)
 		item.change = [s = &setting](int i) { st.host.emulatorSettings.set(*s, s->choices[i].second); };
 		screen.items.push_back(std::move(item));
 	}
+	for (const options::Action& action : list.actions)
+	{
+		Item item = entry(action.name, action.desc, action.run);
+		item.available = action.available;
+		screen.items.push_back(std::move(item));
+	}
 	if (st.host.saveAsDefault)
 		screen.items.push_back(saveAsDefaultEntry("Use these settings for all games.", [&list] { st.host.saveAsDefault(list); }));
 	return screen;

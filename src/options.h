@@ -23,12 +23,22 @@ struct Setting
 	int fallback;		// the emulator's default, for a file without it
 };
 
+// the app's own row on a page, under its settings and above Save as default: does something (A)
+struct Action
+{
+	const char *name;
+	const char *desc;
+	std::function<void()> run;
+	std::function<bool()> available;	// while false: greyed (unset: always)
+};
+
 // Console (the console's own settings), Emulator (the emulator's)
 struct Page
 {
 	const char *name;
 	const char *desc;
 	std::vector<Setting> settings;
+	std::vector<Action> actions = {};
 };
 // the emulator's settings: defined by the emulator
 const std::vector<Page>& pages();
