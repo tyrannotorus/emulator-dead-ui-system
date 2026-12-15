@@ -32,6 +32,18 @@ struct Action
 	std::function<bool()> available;	// while false: greyed (unset: always)
 };
 
+// the app's own choice on a page, under its settings: Left/Right picks one of its values, kept by the app, never in a
+// settings file nor in Save as default; its values and the one shown read as the page opens
+struct Choice
+{
+	const char *name;
+	const char *desc;
+	std::function<std::vector<std::string>()> values;
+	std::function<int()> get;			// the value shown as the page opens
+	std::function<void(int)> set;		// a value picked
+	std::function<bool()> available;	// while false: greyed (unset: always)
+};
+
 // Console (the console's own settings), Emulator (the emulator's)
 struct Page
 {
@@ -39,6 +51,7 @@ struct Page
 	const char *desc;
 	std::vector<Setting> settings;
 	std::vector<Action> actions = {};
+	std::vector<Choice> choices = {};	// shown under its settings, above its actions
 };
 // the emulator's settings: defined by the emulator
 const std::vector<Page>& pages();

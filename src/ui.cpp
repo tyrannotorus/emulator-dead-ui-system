@@ -1013,6 +1013,18 @@ Screen settingsScreen(const options::Page& list)
 		item.change = [s = &setting](int i) { st.host.emulatorSettings.set(*s, s->choices[i].second); };
 		screen.items.push_back(std::move(item));
 	}
+	for (const options::Choice& choice : list.choices)
+	{
+		Item item;
+		item.name = choice.name;
+		item.desc = choice.desc;
+		item.row = Row::Choice;
+		item.values = choice.values();
+		item.value = choice.get();
+		item.change = choice.set;
+		item.available = choice.available;
+		screen.items.push_back(std::move(item));
+	}
 	for (const options::Action& action : list.actions)
 	{
 		Item item = entry(action.name, action.desc, action.run);
