@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 tyrannotorus, from Dead UI System: https://github.com/tyrannotorus/emulator-dead-ui-system
+//
 // The menu over a paused game and the start page, drawn on the CPU so that they need nothing of the emulator's
 // renderer. The emulator's, for its recomp modules too: a module adds no menu of its own. The emulator gives it
 // the screen, the menu's buttons, the paused game's picture and its own pages.

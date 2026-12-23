@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 tyrannotorus, from Dead UI System: https://github.com/tyrannotorus/emulator-dead-ui-system
+//
 // SHA-256 (FIPS 180-4), for checking a downloaded recomp module against the catalog's checksum
 #pragma once
 #include <cstddef>

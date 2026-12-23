@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 tyrannotorus, from Dead UI System: https://github.com/tyrannotorus/emulator-dead-ui-system
+//
 // Recomp modules: what the store offers, and installing one in <home>/recomp/<id>/ (recomp.h). A file is trusted
 // by the catalog's SHA-256, never by where it came from: anything else fails the check and is deleted. (The
 // Brick has no CA certificates, so the connection is not verified; the checksum is what decides.)

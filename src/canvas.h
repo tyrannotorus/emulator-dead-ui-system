@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 tyrannotorus, from Dead UI System: https://github.com/tyrannotorus/emulator-dead-ui-system
+//
 // CPU drawing for the menu: BGRA8 pixels as fb0 stores them, anti-aliased shapes and FreeType text.
 // Colors are 0xRRGGBB.
 #pragma once

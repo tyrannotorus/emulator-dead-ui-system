@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 tyrannotorus, from Dead UI System: https://github.com/tyrannotorus/emulator-dead-ui-system
+//
 // The emulator as the host of a recomp module. The module plays the game in a process of its own; this
 // process owns the menu, the module's options and the store, and sleeps while the game plays: it waits only on
 // the pad and on a pipe the module holds, with no timer and no other thread.

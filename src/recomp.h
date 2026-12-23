@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 tyrannotorus, from Dead UI System: https://github.com/tyrannotorus/emulator-dead-ui-system
+//
 // Recomp modules: recompiled builds of single games, played where one is installed for the disc and
 // chosen as its core. The emulator hosts them (host.h): a module is the game only, and the menu, Options
 // and the store are the emulator's. Each lives in its own folder, <home>/recomp/<id>/, with its
