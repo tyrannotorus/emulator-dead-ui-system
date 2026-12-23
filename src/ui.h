@@ -67,7 +67,7 @@ Fonts& fonts();
 Canvas& canvas();
 
 // A row of a page: does something (A), picks one of its values (Left/Right), shows what a control is
-// bound to (A waits for a control, X clears it), or names the section under it (the cursor goes past it)
+// bound to (A clears it; on an empty one, A waits for a control), or names the section under it (the cursor goes past it)
 enum class Row { Action, Choice, Binding, Header };
 struct Item
 {
@@ -79,7 +79,7 @@ struct Item
 	std::function<void(int)> change;	// Choice: a value picked
 	std::function<void()> confirm;		// A
 	std::function<void(int)> shift;		// Left/Right on an Action, -1 or 1 (Save, Load: the slot)
-	std::function<void()> clear;		// X on a Binding
+	std::function<void()> clear;		// A on a Binding that has a control
 	std::function<bool()> available;	// while false: greyed, and the cursor goes past it
 	std::function<void(int ox)> aside;	// drawn at the right while selected (Save, Load: the slot's picture)
 	bool downloadIcon = false;			// before its name (the store's: an update is available)
