@@ -1,9 +1,11 @@
 #include "options.h"
 #include "recomp.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fstream>
 #include <strings.h>
 #include <sys/stat.h>
@@ -149,12 +151,10 @@ void set(const Setting& setting, int value)
 	setIn(path(), setting, value);
 }
 
-// the game's file without the setting: gone with its last one
-void drop(const Setting& setting)
+// a game's file without the setting: gone with its last one
+void drop(const std::string& file, const Setting& setting)
 {
-	if (gamePath.empty())
-		return;
-	std::vector<std::string> lines = read(gamePath);
+	std::vector<std::string> lines = read(file);
 	const Place place = find(lines, setting);
 	if (place.line < 0)
 		return;
@@ -162,11 +162,33 @@ void drop(const Setting& setting)
 	for (const std::string& l : lines)
 		if (l.find('=') != std::string::npos)
 		{
-			write(gamePath, lines);
+			write(file, lines);
 			return;
 		}
-	if (std::remove(gamePath.c_str()) != 0)
-		std::printf(DEADUI_APP_NAME ": %s cannot be removed\n", gamePath.c_str());
+	if (std::remove(file.c_str()) != 0)
+		std::printf(DEADUI_APP_NAME ": %s cannot be removed\n", file.c_str());
+}
+
+// every game's file
+std::vector<std::string> gameFiles()
+{
+	std::vector<std::string> files;
+	const std::string folder = recomp::home() + "/games";
+	DIR *dir = opendir(folder.c_str());
+	if (dir == nullptr)
+	{
+		if (errno != ENOENT)
+			std::printf(DEADUI_APP_NAME ": %s cannot be read\n", folder.c_str());
+		return files;
+	}
+	while (const dirent *entry = readdir(dir))
+	{
+		const std::string name = entry->d_name;
+		if (name.size() > 4 && name.compare(name.size() - 4, 4, ".cfg") == 0)
+			files.push_back(folder + "/" + name);
+	}
+	closedir(dir);
+	return files;
 }
 
 // a setting only some games have: never a default
@@ -191,7 +213,7 @@ void gameSet(const Setting& setting, int value)
 	if (gamePath.empty())
 		set(setting, value);
 	else if (value == fallback(setting))
-		drop(setting);
+		drop(gamePath, setting);
 	else
 		setIn(gamePath, setting, value);
 }
@@ -225,6 +247,7 @@ Store game()
 
 void saveAsDefault(const Page& page)
 {
+	const std::vector<std::string> games = gameFiles();
 	for (const Setting& setting : page.settings)
 	{
 		if (own(setting))
@@ -232,7 +255,8 @@ void saveAsDefault(const Page& page)
 		const int v = gameGet(setting);
 		if (v != get(setting))
 			set(setting, v);
-		drop(setting);
+		for (const std::string& file : games)
+			drop(file, setting);
 	}
 }
 

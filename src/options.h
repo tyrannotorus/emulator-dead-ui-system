@@ -75,8 +75,8 @@ std::string gameFile(const std::string& suffix);
 // a value as the game plays it: the game's, else the default; a change kept for the game (one back to the default
 // dropped from its file)
 Store game();
-// a page's settings, as the game has them, as the defaults for every game: the game then follows the defaults
-// (its own settings stay its own)
+// a page's settings, as the game has them, as the defaults for every game: each game's own values of them are dropped
+// (a setting only some games have stays the game's)
 void saveAsDefault(const Page& page);
 // this game's own settings, at the end of one of pages() (by its name), before Options is shown
 void addGameSettings(const char *page, std::vector<Setting> settings);

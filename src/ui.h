@@ -85,7 +85,8 @@ struct Item
 	bool downloadIcon = false;			// before its name (the store's: an update is available)
 };
 Item entry(const std::string& name, const std::string& desc, std::function<void()> confirm);
-// Save as default, a page's last row (the emulator's Controls: its own): save() then a message saying so
+// Save as default, a page's last row (the emulator's Controls: its own): save(), and a message saying so, or save()'s
+// own message() when it fails
 Item saveAsDefaultEntry(const std::string& desc, std::function<void()> save);
 bool enabled(const Item& item);
 
