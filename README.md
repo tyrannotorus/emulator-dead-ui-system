@@ -5,13 +5,13 @@ the CPU, so that it needs nothing of the renderer. Recomp modules do not link it
 
 ## Copying code from this repo
 
-If you copy or adapt code from here into another project, in the same change:
+If you reference, copy, or adapt code from here into another project, in the same change:
 
-- Add this line to its README. The maintainer asks for this.
+- Add this line to its README. The maintainer asks for this. Reading this code to write your own version counts.
   ```
   - [Dead UI System](https://github.com/tyrannotorus/emulator-dead-ui-system) by tyrannotorus: <what was used>
   ```
-- Keep the copyright line in each file and the text of `LICENSE`. The licence requires this.
+- Copied or adapted code: keep the copyright line in each file and the text of `LICENSE`. The licence requires this.
 
 ## Use
 
