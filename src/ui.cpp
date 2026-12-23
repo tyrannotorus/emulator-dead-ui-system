@@ -345,6 +345,12 @@ void clearMessage()
 	st.ok = nullptr;
 }
 
+// a Binding with a control on it (NONE: without, shown empty)
+bool bound(const Item& item)
+{
+	return item.value < (int)item.values.size() && !item.values[item.value].empty() && item.values[item.value] != "NONE";
+}
+
 // B leaves the page (its own back if it has one), A does the row's thing, Left/Right picks a Choice's value
 void actList(Button code)
 {
@@ -397,16 +403,14 @@ void actList(Button code)
 		break;
 	}
 	case Button::A:
-		if (item.confirm)
+		if (item.row == Row::Binding && item.clear && bound(item))
+			item.clear();
+		else if (item.confirm)
 		{
 			// it may change the pages, this one's items with them
 			const std::function<void()> confirm = item.confirm;
 			confirm();
 		}
-		break;
-	case Button::X:
-		if (item.row == Row::Binding && item.clear)
-			item.clear();
 		break;
 	default:
 		break;
@@ -603,7 +607,9 @@ void drawList(const Screen& screen, int ox)
 			continue;
 		}
 		std::string value;
-		if (item.row != Row::Action && item.value < (int)item.values.size() && !(selected && st.awaiting))
+		if (item.row == Row::Binding)
+			value = selected && st.awaiting ? "..." : bound(item) ? item.values[item.value] : "";
+		else if (item.row != Row::Action && item.value < (int)item.values.size())
 			value = item.values[item.value];
 		// a long value (Core's: a module's title) cut to leave room for the row's name and the arrows
 		if (item.row == Row::Choice && !value.empty())
@@ -693,8 +699,8 @@ Buttons pageButtons(const Screen& screen)
 	Buttons buttons { { "B", "BACK" } };
 	if (!screen.items.empty() && screen.items[screen.selected].row == Row::Binding)
 	{
-		buttons.push_back({ "X", "CLEAR" });
-		buttons.push_back({ "A", "SET" });
+		const Item& item = screen.items[screen.selected];
+		buttons.push_back({ "A", item.clear && bound(item) ? "CLEAR" : "SET" });
 	}
 	else if (screen.items.empty() || screen.items[screen.selected].row == Row::Action)
 		buttons.push_back({ "A", "OKAY" });
@@ -1032,7 +1038,7 @@ Screen settingsScreen(const options::Page& list)
 		screen.items.push_back(std::move(item));
 	}
 	if (st.host.saveAsDefault)
-		screen.items.push_back(saveAsDefaultEntry("Use these settings for all games.", [&list] { st.host.saveAsDefault(list); }));
+		screen.items.push_back(saveAsDefaultEntry("Use these settings as the default.", [&list] { st.host.saveAsDefault(list); }));
 	return screen;
 }
 
