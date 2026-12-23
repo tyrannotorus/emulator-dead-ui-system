@@ -1038,7 +1038,7 @@ Screen settingsScreen(const options::Page& list)
 		screen.items.push_back(std::move(item));
 	}
 	if (st.host.saveAsDefault)
-		screen.items.push_back(saveAsDefaultEntry("Use these settings for all games.", [&list] { st.host.saveAsDefault(list); }));
+		screen.items.push_back(saveAsDefaultEntry("Use these settings as the default.", [&list] { st.host.saveAsDefault(list); }));
 	return screen;
 }
 
